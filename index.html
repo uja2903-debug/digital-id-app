@@ -1,0 +1,231 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Digital ID Generator</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial,sans-serif;background:#eef2f7;color:#172033}
+header{background:#173b70;color:white;text-align:center;padding:22px}
+main{max-width:850px;margin:25px auto;padding:16px}
+.card{background:white;padding:22px;border-radius:14px;margin-bottom:18px;box-shadow:0 3px 14px #0001}
+h2{color:#173b70;margin-top:0}
+label{display:block;font-weight:bold;margin:12px 0 6px}
+input,select{width:100%;padding:11px;border:1px solid #ccd3df;border-radius:7px}
+button{border:0;border-radius:7px;padding:12px 17px;margin:10px 6px 0 0;background:#1763b1;color:white;font-weight:bold;cursor:pointer}
+button.secondary{background:#53657c}
+button:disabled{opacity:.5}
+#result{display:none}
+.idcard{border:2px solid #173b70;border-radius:12px;padding:18px;max-width:520px;margin:auto}
+.idhead{text-align:center;background:#173b70;color:white;padding:12px;border-radius:7px}
+.idbody{display:flex;gap:18px;align-items:flex-start;margin-top:18px}
+#photoPreview{width:105px;height:125px;object-fit:cover;border:1px solid #aaa}
+#qr{margin:18px auto;text-align:center;min-height:190px}
+.small{font-size:13px;color:#596579}
+#status{font-weight:bold;margin-top:10px}
+.readonly{max-width:550px;margin:35px auto}
+.readonly img{max-width:120px;max-height:140px;object-fit:cover}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:550px){.row{grid-template-columns:1fr}.idbody{flex-direction:column}}
+</style>
+</head>
+<body>
+<header>
+<h1>Digital Identity Card</h1>
+<p>Adult & Child Registration with QR Code</p>
+</header>
+
+<main>
+<section id="registration">
+<div class="card">
+<h2>Register a Person</h2>
+<label>Registration Type</label>
+<select id="type">
+<option value="Adult">Adult</option>
+<option value="Child">Child</option>
+</select>
+
+<label>Full Name</label>
+<input id="name" placeholder="Enter full name" required>
+
+<div class="row">
+<div>
+<label>Date of Birth</label>
+<input id="dob" type="date" required>
+</div>
+<div>
+<label>Gender</label>
+<select id="gender">
+<option value="">Select</option>
+<option>Male</option><option>Female</option><option>Other</option>
+</select>
+</div>
+</div>
+
+<label>Parent / Guardian Name (for child)</label>
+<input id="guardian" placeholder="Parent or guardian name">
+
+<label>Address</label>
+<input id="address" placeholder="Enter address">
+
+<label>Mobile Number</label>
+<input id="mobile" type="tel" placeholder="Enter mobile number">
+
+<label>Upload Photograph</label>
+<input id="photo" type="file" accept="image/*">
+<p class="small">The photograph stays on this device and is not included in the QR code.</p>
+
+<button onclick="generateID()">Generate Digital ID</button>
+<p id="status" role="status"></p>
+</div>
+</section>
+
+<section id="result" class="card">
+<h2>Your Digital ID</h2>
+<div class="idcard" id="printArea">
+<div class="idhead">
+<strong>DIGITAL IDENTITY CARD</strong><br>
+<span id="cardType"></span>
+</div>
+<div class="idbody">
+<img id="photoPreview" alt="ID photograph">
+<div>
+<p><b>Name:</b> <span id="vName"></span></p>
+<p><b>ID Number:</b> <span id="vId"></span></p>
+<p><b>Date of Birth:</b> <span id="vDob"></span></p>
+<p><b>Gender:</b> <span id="vGender"></span></p>
+<p><b>Guardian:</b> <span id="vGuardian"></span></p>
+<p><b>Mobile:</b> <span id="vMobile"></span></p>
+</div>
+</div>
+<p><b>Address:</b> <span id="vAddress"></span></p>
+<div id="qr"></div>
+<p class="small" style="text-align:center">Scan QR code to view the read-only digital ID.</p>
+</div>
+<button onclick="downloadQR()">Download QR Code</button>
+<button onclick="window.print()" class="secondary">Print ID Card</button>
+<button onclick="location.reload()" class="secondary">New Registration</button>
+<p class="small">The QR code contains the ID details in its link. Anyone with the link may be able to view them.</p>
+</section>
+</main>
+
+<section id="publicView" class="readonly" style="display:none">
+<div class="card">
+<h2>Digital Identity Record</h2>
+<p class="small">Read-only view</p>
+<div id="publicDetails"></div>
+<p class="small">This record is not an official government identity document.</p>
+</div>
+</section>
+
+<script>
+let currentQR=null;
+
+function escapeHTML(value){
+ return String(value??"").replace(/[&<>"']/g,c=>({
+ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+ }[c]));
+}
+
+function generateID(){
+ const name=document.getElementById("name").value.trim();
+ const dob=document.getElementById("dob").value;
+ if(!name||!dob){
+  document.getElementById("status").textContent="Please enter the name and date of birth.";
+  return;
+ }
+ const photoFile=document.getElementById("photo").files[0];
+ const type=document.getElementById("type").value;
+ const id="DID-"+Date.now().toString().slice(-9);
+
+ const data={
+  id,type,name,dob,
+  gender:document.getElementById("gender").value,
+  guardian:document.getElementById("guardian").value,
+  address:document.getElementById("address").value,
+  mobile:document.getElementById("mobile").value
+ };
+
+ document.getElementById("cardType").textContent=type+" ID";
+ document.getElementById("vName").textContent=data.name;
+ document.getElementById("vId").textContent=id;
+ document.getElementById("vDob").textContent=dob;
+ document.getElementById("vGender").textContent=data.gender;
+ document.getElementById("vGuardian").textContent=data.guardian;
+ document.getElementById("vMobile").textContent=data.mobile;
+ document.getElementById("vAddress").textContent=data.address;
+
+ const preview=document.getElementById("photoPreview");
+ if(photoFile){
+  const reader=new FileReader();
+  reader.onload=()=>preview.src=reader.result;
+  reader.readAsDataURL(photoFile);
+ }else{
+  preview.removeAttribute("src");
+ }
+
+ document.getElementById("result").style.display="block";
+ document.getElementById("qr").innerHTML="";
+ document.getElementById("status").textContent="ID created. Preparing QR code…";
+
+ // Store the record in the URL fragment, not in the query string.
+ // The fragment is readable by anyone who scans or receives this link.
+ const payload=btoa(unescape(encodeURIComponent(JSON.stringify(data))));
+ const url=location.href.split("#")[0]+"#id="+payload;
+
+ if(typeof QRCode==="undefined"){
+  document.getElementById("status").textContent="QR library could not load. Check your internet connection and reload.";
+  return;
+ }
+ currentQR=new QRCode(document.getElementById("qr"),{
+  text:url,width:190,height:190,
+  colorDark:"#000000",colorLight:"#ffffff",
+  correctLevel:QRCode.CorrectLevel.M
+ });
+ document.getElementById("status").textContent="Digital ID and QR code generated.";
+ document.getElementById("result").scrollIntoView({behavior:"smooth"});
+}
+
+function downloadQR(){
+ const img=document.querySelector("#qr img");
+ const canvas=document.querySelector("#qr canvas");
+ let url=img?.src || (canvas?canvas.toDataURL("image/png"):null);
+ if(!url){alert("QR code is not ready yet.");return;}
+ const a=document.createElement("a");
+ a.href=url;a.download="digital-id-qr.png";a.click();
+}
+
+function showPublicID(data){
+ document.getElementById("registration").style.display="none";
+ document.getElementById("result").style.display="none";
+ document.getElementById("publicView").style.display="block";
+ const fields=[
+  ["ID Number",data.id],["Registration Type",data.type],
+  ["Full Name",data.name],["Date of Birth",data.dob],
+  ["Gender",data.gender],["Parent / Guardian",data.guardian],
+  ["Mobile",data.mobile],["Address",data.address]
+ ];
+ document.getElementById("publicDetails").innerHTML=fields.map(([k,v])=>
+  `<p><b>${escapeHTML(k)}:</b> ${escapeHTML(v||"Not provided")}</p>`
+ ).join("");
+}
+
+function readSharedID(){
+ const match=location.hash.match(/^#id=(.+)$/);
+ if(!match)return;
+ try{
+  const data=JSON.parse(decodeURIComponent(escape(atob(match[1]))));
+  if(!data.id||!data.name)throw new Error("Invalid record");
+  showPublicID(data);
+ }catch(e){
+  document.getElementById("publicView").style.display="block";
+  document.getElementById("publicView").innerHTML="<div class='card'>This QR code is invalid or damaged.</div>";
+ }
+}
+readSharedID();
+</script>
+</body>
+</html>
